@@ -1,0 +1,13 @@
+{
+    "qradar_host": "",
+    "username": "",
+    "password": "",
+    "receiver_username": "",
+    "receiver_password": "",
+    "concerto_ip": "",
+    "ignore_status_open": false,
+    "ignore_status_closed": false,
+    "ignore_status_hidden": false,
+    "verify_ssl_qradar": true,
+    "verify_ssl_receiver": false
+}

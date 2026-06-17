@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>QRadar Gateway</title>
+  <link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+  <div class="wrapper">
+    <div class="form-body">
+      <div class="body-element config-container">
+        <details class="settings-collapsible" open>
+        <summary class="settings-summary">Settings</summary>
+        <form id="credentialsForm" class="config-form">
+          <div class="config-scroll">
+          <div style="display: flex; gap: 0.5rem;">
+            <div class="field field-1/2">
+              <label>Qradar Username:</label>
+              <input type="text" id="username" placeholder="Username" required>
+            </div>
+            <div class="field field-1/2">
+              <label>Qradar Password:</label>
+              <input type="password" id="password" placeholder="Password" required>
+            </div>
+          </div>
+          <div class="field">
+            <label>Qradar IP address:</label>
+            <input type="text" id="qradar" placeholder="http://127.0.0.1:9000" required>
+          </div>
+          <div class="field">
+            <label>
+              <input type="checkbox" id="verify_ssl_qradar">
+              Verify SSL certificate (QRadar)
+            </label>
+          </div>
+          <div class="field">
+            <label>Ignore QRadar offenses by status:</label>
+            <div class="checkbox-row">
+              <label><input type="checkbox" id="ignore_status_open"> Ignore OPEN</label>
+              <label><input type="checkbox" id="ignore_status_closed"> Ignore CLOSED</label>
+              <label><input type="checkbox" id="ignore_status_hidden"> Ignore HIDDEN</label>
+            </div>
+          </div>
+          <div class="field">
+            <label>Receiver IP address:</label>
+            <input type="text" id="receiver_ip" placeholder="http://127.0.0.1:9000" required>
+          </div>
+          <div class="field">
+            <label>
+              <input type="checkbox" id="verify_ssl_receiver">
+              Verify SSL certificate (Receiver)
+            </label>
+          </div>
+          <div style="display: flex; gap: 0.5rem;">
+            <div class="field field-1/2">
+              <label>Receiver Username:</label>
+              <input type="text" id="receiver_username" placeholder="Receiver username">
+            </div>
+            <div class="field field-1/2">
+              <label>Receiver Password:</label>
+              <input type="password" id="receiver_password" placeholder="Receiver password">
+            </div>
+          </div>
+          <div class="field">
+            <label>
+              <input type="checkbox" id="clear_receiver_credentials">
+              Clear Receiver credentials (username and password)
+            </label>
+          </div>
+          </div>
+          <button type="submit">Save Credentials</button>
+        </form>
+        </details>
+        <div class="button-row">
+          <div>
+            <button id="startPolling">Start Polling</button>
+            <button id="stopPolling" disabled>Stop Polling</button>
+          </div>
+          <div>
+            <button id="clearConsole">Clear Console</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="body-element">
+        <pre id="consoleLog"></pre>
+      </div>
+    </div>
+  </div>
+  <script src="static/js/main.js"></script>
+</body>
+</html>

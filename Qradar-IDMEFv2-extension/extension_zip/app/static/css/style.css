@@ -1,0 +1,184 @@
+html, body {
+    height: calc(100vh - 2rem);
+}
+
+body {
+  font-family: Arial, sans-serif;
+  margin: 1rem;
+  background-color: #f2f4f8;
+}
+
+form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+form label {
+  font-weight: bold;
+}
+
+form input {
+  padding: 5px;
+  font-size: 14px;
+  border: 0;
+  border-bottom: 1px solid black;
+}
+
+form button {
+  padding: 10px 20px;
+  font-size: 16px;
+  cursor: pointer;
+  background-color: #0f62fe;
+  color: white;
+  border: none;
+  border-radius: 4px;
+}
+
+form button:hover {
+  background-color: #0561ca;
+}
+
+button {
+  padding: 10px 20px;
+  font-size: 16px;
+  cursor: pointer;
+  background-color: #0f62fe;
+  color: white;
+  border: none;
+  border-radius: 4px;
+}
+
+button:hover {
+  background-color: #0561ca;
+}
+
+button:disabled {
+  background-color: #999 !important;
+  cursor: not-allowed;
+}
+
+#consoleLog {
+  white-space: pre-wrap;
+  background-color: #222;
+  color: #fff;
+  border: 1px solid #ccc;
+  padding: 15px;
+  font-family: monospace;
+  font-size: 14px;
+  max-height: 300px;
+  overflow-y: auto;
+  line-height: 1.4;
+  border-radius: 5px;
+  height: 15rem;
+  overflow-y: scroll;
+}
+
+.button-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  justify-content: space-between;
+}
+
+.wrapper {
+    width: 100%;
+    height: 100%;
+}
+
+.form-body {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    gap: 0.5rem;
+    flex-direction: column;
+  justify-content: flex-start;
+    align-items: center;
+}
+
+.body-element {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 50%;
+    justify-content: center;
+}
+
+  .config-container {
+    max-height: 58vh;
+  }
+
+  .settings-collapsible {
+    width: 100%;
+  }
+
+  .settings-summary {
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 1rem;
+    padding: 0.4rem 0;
+    user-select: none;
+    list-style: none;
+    border-bottom: 1px solid #ccc;
+    margin-bottom: 0.5rem;
+  }
+
+  .settings-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .settings-summary::before {
+    content: '\25B6\00A0';
+    display: inline-block;
+    transition: transform 0.2s;
+  }
+
+  details[open] .settings-summary::before {
+    transform: rotate(90deg);
+  }
+
+  .config-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .config-scroll {
+    overflow-y: scroll;
+    max-height: 40vh;
+    padding-right: 0.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    scrollbar-gutter: stable;
+    scrollbar-width: auto;
+    scrollbar-color: #7a7a7a #e6e6e6;
+  }
+
+.field {
+    display: flex;
+    gap: 0.3rem;
+    flex-direction: column;
+}
+
+.checkbox-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.2rem;
+    align-items: center;
+}
+
+.checkbox-row label {
+    font-weight: normal;
+}
+
+.field-1\/2 {
+    width: 50%;
+}
+
+@media screen and (max-width: 1200px) {
+    .body-element {
+        width: 80%;
+    }
+}

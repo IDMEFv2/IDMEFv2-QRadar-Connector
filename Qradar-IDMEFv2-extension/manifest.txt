@@ -1,0 +1,23 @@
+{
+    "_id": "f0d6e8b257a14d43a62e9d2c206d203a",
+    "doc": {
+        "extension_manifest": {
+            "locale": {
+                "en-US": {
+                    "extension.name": "QRadar-IDMEFv2-GW",
+                    "extension.long.description": "A gateway from Qradar to IDMEFv2. This app provides a console to manage IDMEFv2 events and facilitates the communication between the two systems."
+                }
+            },
+            "extension_name": "QRadar-IDMEFv2-GW",
+            "extension_long_description": "A gateway from Qradar to IDMEFv2. This app provides a console to manage IDMEFv2 events and facilitates the communication between the two systems.",
+            "supported_language_set": [
+                "en-US"
+            ],
+            "min_qradar_version": "2021.6.7.20230822112654",
+            "version": "1.0.0",
+            "authored_by": "Elmi SRL",
+            "authored_by_email": "marco_compagno@elmisoftware.com",
+            "package_size": ""
+        }
+    }
+}

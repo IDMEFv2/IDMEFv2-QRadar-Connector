@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<content>
+    <qradarversion>7.4.0</qradarversion>
+
+    <application_zip>
+        <filedata>extension_zip/QRadar-IDMEFv2-GW.zip</filedata>
+        <id>/store/qapp/qradar-idmefv2/QRadar-IDMEFv2-GW.zip</id>
+    </application_zip>
+
+    <installed_application>
+        <image>qradar-app-base:4.0.9</image>
+        <installed_by>admin</installed_by>
+        <memory>200</memory>
+        <single_instance_only>true</single_instance_only>
+        <multitenancy_safe>true</multitenancy_safe>
+        <manifest>{
+            &quot;name&quot;: &quot;QRadar-IDMEFv2-GW&quot;,
+            &quot;description&quot;: &quot;A gateway from Qradar to IDMEFv2.&quot;,
+            &quot;version&quot;: &quot;1.0.0&quot;,
+            &quot;uuid&quot;: &quot;f0d6e8b2-57a1-4d43-a62e-9d2c206d203a&quot;,
+            &quot;image&quot;: &quot;qradar-app-base:4.0.9&quot;,
+            &quot;load_flask&quot;: true,
+            &quot;resources&quot;: {
+                &quot;memory&quot;: 200
+            },
+            &quot;services&quot;: [
+                {
+                    &quot;name&quot;: &quot;idmef_service&quot;,
+                    &quot;port&quot;: 5000,
+                    &quot;endpoints&quot;: [
+                        {
+                            &quot;name&quot;: &quot;dashboard&quot;,
+                            &quot;path&quot;: &quot;/&quot;,
+                            &quot;http_method&quot;: &quot;GET&quot;
+                        }
+                    ]
+                }
+            ],
+            &quot;areas&quot;: [
+                {
+                    &quot;id&quot;: &quot;QIDMEFv2&quot;,
+                    &quot;text&quot;: &quot;IDMEFv2 Console&quot;,
+                    &quot;description&quot;: &quot;Main area for IDMEFv2 events.&quot;,
+                    &quot;url&quot;: &quot;/&quot;,
+                    &quot;named_service&quot;: &quot;idmef_service&quot;
+                }
+            ]
+        }</manifest>
+        <description>A gateway from Qradar to IDMEFv2.</description>
+        <ootb_install>false</ootb_install>
+        <zip_source_file_path>/store/qapp/qradar-idmefv2/QRadar-IDMEFv2-GW.zip</zip_source_file_path>
+        <image_repo>qapp/qradar-idmefv2:1.0</image_repo>
+        <name>QRadar-IDMEFv2-GW</name>
+        <id>qradar-idmefv2</id>
+        <cpu_share>0.1</cpu_share>
+        <status>INSTALLABLE</status>
+    </installed_application>
+</content>

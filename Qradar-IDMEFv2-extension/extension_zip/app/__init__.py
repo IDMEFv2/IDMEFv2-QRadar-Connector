@@ -1,0 +1,43 @@
+# Licensed Materials - Property of IBM
+# 5725I71-CC011829
+# (C) Copyright IBM Corp. 2015, 2020. All Rights Reserved.
+# US Government Users Restricted Rights - Use, duplication or
+# disclosure restricted by GSA ADP Schedule Contract with IBM Corp.
+
+__author__ = 'ELMI SRL'
+
+from flask import Flask
+from qpylib import qpylib
+
+# Flask application factory.
+def create_app():
+    # Create a Flask instance.
+    qflask = Flask(__name__)
+
+    # Retrieve QRadar app id.
+    qradar_app_id = qpylib.get_app_id()
+
+    # Create unique session cookie name for this app.
+    qflask.config['SESSION_COOKIE_NAME'] = 'session_{0}'.format(qradar_app_id)
+
+    # pylint: disable=unused-variable
+    @qflask.after_request
+    def obscure_server_header(resp):
+        resp.headers['Server'] = 'QRadar App {0}'.format(qradar_app_id)
+        return resp
+
+    qflask.add_template_global(qpylib.q_url_for, 'q_url_for')
+
+    # Initialize logging.
+    qpylib.create_log()
+
+    @qflask.route('/debug')
+    def debug():
+        return 'Pong!'
+
+    from . import views
+    qflask.register_blueprint(views.viewsbp)
+    from . import dev
+    qflask.register_blueprint(dev.devbp)
+
+    return qflask
