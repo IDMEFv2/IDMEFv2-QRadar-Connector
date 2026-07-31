@@ -1,0 +1,51 @@
+{
+  "SIM Configuration Change": [
+    "Operational.Policy Violation"
+  ],
+  "SIM User Action": [
+    "Operational.Policy Violation"
+  ],
+  "Suspicious Behavior": [
+    "Sabotage.Disruption"
+  ],
+  "SIM User Authentication": [
+    "Operational.Policy Violation"
+  ],
+  "Certification Validation Success": [
+    "Operational.Policy Violation"
+  ],
+  "Information": [
+    "Availability.Failure",
+    "Operational.Process Failure"
+  ],
+  "Process Creation Success": [
+    "Availability.Failure",
+    "Operational.Process Failure"
+  ],
+  "Suspicious Windows Events": [
+    "Other.Undetermined"
+  ],
+  "Suspicious Activity": [
+    "Other.Undetermined"
+  ],
+  "User Login Attempt": [
+    "Access.Compromise",
+    "Access.Forced"
+  ],
+  "Misc Login Succeeded": [
+    "Access.Compromise",
+    "Access.Forced"
+  ],
+  "Virtual Machine Creation Attempt": [
+    "Operational.Policy Violation"
+  ],
+  "Read Activity Attempted": [
+    "Operational.Policy Violation"
+  ],
+  "Suspicious Pattern Detected": [
+    "Other.Undetermined"
+  ],
+  "Object Download Attempt": [
+    "Operational.Policy Violation"
+  ]
+}

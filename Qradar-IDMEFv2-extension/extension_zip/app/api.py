@@ -17,6 +17,13 @@ _id_map_lock = threading.Lock()
 
 config_path = os.path.join(os.path.dirname(__file__), "config.json")
 id_map_path = os.path.join(os.path.dirname(__file__), "alert_id_map.json")
+category_cache_path = os.path.join(os.path.dirname(__file__), "category_cache.json")
+_category_cache_lock = threading.Lock()
+
+_category_mapping_path = os.path.join(os.path.dirname(__file__), "category_mapping.json")
+with open(_category_mapping_path) as _f:
+    CATEGORY_MAPPING = {k: v for k, v in json.load(_f).items() if not k.startswith("_")}
+
 with open(config_path) as f:
     config = json.load(f)
 
@@ -38,6 +45,20 @@ def _as_bool(value, default=False):
     if value is None:
         return default
     return bool(value)
+
+def _prune_none(d: dict) -> dict:
+    return {k: v for k, v in d.items() if v is not None}
+
+def _to_uuid(value) -> str:
+    if value in (None, ""):
+        return str(uuid.uuid4())
+    return str(uuid.uuid5(uuid.NAMESPACE_OID, str(value)))
+
+def _build_offense_ref(base_url, qradar_id: str) -> str:
+    base_url = (base_url or "").rstrip("/")
+    if base_url:
+        return f"{base_url}/api/siem/offenses/{qradar_id}"
+    return f"urn:qradar:offense:{qradar_id}"
 
 def _resolve_verify_ssl(cfg, verify_key, url_key, default=True):
     if verify_key in cfg:
@@ -141,7 +162,124 @@ def _save_alert_id_map(id_map: dict[str, str]) -> None:
         json.dump(id_map, f, indent=2)
     os.replace(tmp_path, id_map_path)
 
-def normalize_status(status_value: str) -> list[str]:
+# ---------------------------------------------------------------------------
+# Category cache helpers
+# ---------------------------------------------------------------------------
+
+def _load_category_cache() -> dict:
+    if not os.path.exists(category_cache_path):
+        return {}
+    try:
+        with open(category_cache_path, 'r') as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_category_cache(cache: dict) -> None:
+    tmp = category_cache_path + ".tmp"
+    with open(tmp, 'w') as f:
+        json.dump(cache, f, indent=2)
+    os.replace(tmp, category_cache_path)
+
+
+def clear_category_cache() -> None:
+    with _category_cache_lock:
+        if os.path.exists(category_cache_path):
+            os.remove(category_cache_path)
+
+
+def resolve_categories(low_level_names: list) -> list:
+    """Map QRadar low-level category names to IDMEFv2 Category values.
+
+    Uses a two-step QRadar lookup (low_level -> high_level) followed by a
+    static mapping to IDMEFv2.  Results are persisted to category_cache.json
+    so subsequent calls skip the API round-trips.
+    """
+    if not low_level_names:
+        return ["Other.Undetermined"]
+
+    runtime_config = load_runtime_config()
+    verify_ssl = _resolve_verify_ssl(runtime_config, "verify_ssl_qradar", "qradar_host", True)
+    headers = {"Version": "25.0", "Accept": "application/json"}
+    auth = (runtime_config["username"], runtime_config["password"])
+    base_url = runtime_config["qradar_host"]
+
+    with _category_cache_lock:
+        cache = _load_category_cache()
+        changed = False
+
+        for name in low_level_names:
+            if name in cache:
+                continue
+            try:
+                # Step 1: low-level category name -> high_level_category_id
+                r1 = requests.get(
+                    f"{base_url}/api/data_classification/low_level_categories",
+                    headers=headers,
+                    params={"filter": f'name="{name}"'},
+                    auth=auth,
+                    verify=verify_ssl,
+                    timeout=REQUEST_TIMEOUT_SECONDS
+                )
+                r1.raise_for_status()
+                low_level_data = r1.json()
+
+                if not low_level_data:
+                    add_polling_log(f"Category '{name}': no low-level match, defaulting to Other.Undetermined")
+                    cache[name] = ["Other.Undetermined"]
+                    changed = True
+                    continue
+
+                high_level_id = low_level_data[0].get("high_level_category_id")
+
+                # Step 2: high_level_category_id -> high-level name
+                r2 = requests.get(
+                    f"{base_url}/api/data_classification/high_level_categories",
+                    headers=headers,
+                    params={"filter": f'id="{high_level_id}"'},
+                    auth=auth,
+                    verify=verify_ssl,
+                    timeout=REQUEST_TIMEOUT_SECONDS
+                )
+                r2.raise_for_status()
+                high_level_data = r2.json()
+
+                if not high_level_data:
+                    add_polling_log(f"Category '{name}': no high-level match for id {high_level_id}, defaulting")
+                    cache[name] = ["Other.Undetermined"]
+                    changed = True
+                    continue
+
+                high_level_name = high_level_data[0].get("name", "Unknown")
+                idmef_cats = CATEGORY_MAPPING.get(high_level_name, ["Other.Undetermined"])
+                cache[name] = idmef_cats
+                changed = True
+                add_polling_log(f"Category resolved: '{name}' -> '{high_level_name}' -> {idmef_cats}")
+
+            except Exception as e:
+                # Do not cache on error so the next cycle retries
+                add_polling_log(f"Category resolution failed for '{name}': {e}")
+
+        if changed:
+            try:
+                _save_category_cache(cache)
+            except Exception as e:
+                add_polling_log(f"Failed to save category cache: {e}")
+
+        # Collect deduplicated IDMEFv2 categories preserving first-seen order
+        seen: set = set()
+        result: list = []
+        for name in low_level_names:
+            for cat in cache.get(name, ["Other.Undetermined"]):
+                if cat not in seen:
+                    seen.add(cat)
+                    result.append(cat)
+
+        return result if result else ["Other.Undetermined"]
+
+
+def normalize_status(status_value: str) -> list:
     normalized = STATUS_ENUM_LOOKUP.get(str(status_value or "").strip().casefold())
     if not normalized:
         raise ValueError(f"Invalid status '{status_value}'. Allowed values: {sorted(STATUS_ENUM)}")
@@ -159,12 +297,52 @@ def map_qradar_to_idmefv2(offense, additional_data, pred_id=None):
 
     qradar_id = str(offense.get("id"))
     idmef_id = str(uuid.uuid4())
+    runtime_config = load_runtime_config()
+    # Organisation fields are intentionally not emitted by this connector for now.
+    # They will be enriched by the gateway when available.
+    organisation_id_placeholder = "IT12345678901"
+
+    analyzer = _prune_none({
+        "ID": _to_uuid(additional_data.get("get_server_info", {}).get("server_id")),
+        "IP": additional_data.get("get_server_info", {}).get("private_ip") or additional_data.get("get_server_info", {}).get("public_ip"),
+        "Name": additional_data.get("get_server_info", {}).get("hostname"),
+        "Hostname": additional_data.get("get_server_info", {}).get("hostname"),
+        "Model": f'IBM Qradar {additional_data.get("get_host_info", {}).get("version")}',
+        "Category": [
+            "SIEM.LOG"
+        ],
+        "ext-Category": ["Qradar SIEM"],
+        "Data": [
+            "Flow",
+            "Log"
+        ],
+        "Method": [
+            "Signature",
+            "Statistical",
+            "Monitor",
+            "Correlation",
+            "AI",
+            "Heuristic"
+        ],
+        "ext-Method": ["CTI"],
+        "UnLocation": "LT VIL"
+    })
+
+    sensor_entry = _prune_none({
+        "ID": _to_uuid(additional_data.get("get_host_info", {}).get("id")),
+        "IP": additional_data.get("get_host_info", {}).get("private_ip") or additional_data.get("get_host_info", {}).get("public_ip"),
+        "Name": additional_data.get("get_host_info", {}).get("hostname"),
+        "Hostname": additional_data.get("get_host_info", {}).get("hostname"),
+        "Model": f'IBM Qradar {additional_data.get("get_host_info", {}).get("version")}',
+        "UnLocation": "LT VIL"
+    })
 
     idmef_alert = {
-        "Version": "2.D.V08-Dev",
+        "Version": "2.D.V08",
         "ID": idmef_id,
-        "OrganisationName": "qradar.local",
-        "OrganisationId": str(uuid.uuid4()),
+        "Type": ["Cyber"],
+        # "OrganisationName": "<set-by-gateway>",
+        # "OrganisationId": organisation_id_placeholder,
         "Description": offense.get("description", "No description provided"),
         "Status": normalize_status(status_value),
         "Priority": define_priority(offense.get("magnitude", 5)),
@@ -173,49 +351,13 @@ def map_qradar_to_idmefv2(offense, additional_data, pred_id=None):
         "CreateTime": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "StartTime": datetime.utcfromtimestamp(offense["start_time"] / 1000).isoformat() + "Z",
         "EndTime": datetime.utcfromtimestamp(offense["last_persisted_time"] / 1000).isoformat() + "Z",
-        "Category": [
-            "Access.Compromise",
-            "Access.Unauthorized"
-        ],
-        "Analyzer": {
-            "IP": additional_data.get("get_server_info", {}).get("private_ip") or additional_data.get("get_server_info", {}).get("public_ip"),
-            "Name": additional_data.get("get_server_info", {}).get("hostname"),
-            "Hostname": additional_data.get("get_server_info", {}).get("hostname"),
-            "Model": f'IBM Qradar {additional_data.get("get_host_info", {}).get("version")}',
-            "Category": [
-                "SIEM.LOG"
-            ],
-            "Data": [
-                "Flow",
-                "Log"
-            ],
-            "Method": [
-                "Signature", 
-                "Statistical", 
-                "Monitor", 
-                "Correlation", 
-                "AI", 
-                "Heuristic"
-            ],
-            "ext-Method": ["CTI"],
-            "UnLocation": "IT ROM"
-        },
-        "Sensor": [
-            {
-                "IP": additional_data.get("get_host_info", {}).get("private_ip") or additional_data.get("get_host_info", {}).get("public_ip"),
-                "Name": additional_data.get("get_host_info", {}).get("hostname"),
-                "Hostname": additional_data.get("get_host_info", {}).get("hostname"),
-                "Model": f'IBM Qradar {additional_data.get("get_host_info", {}).get("version")}'
-            }
-        ],
+        "Category": resolve_categories(offense.get("categories") or []),
+        "AltCategory": offense.get("categories") or [],
+        "Analyzer": analyzer,
+        "Sensor": [sensor_entry],
         "Source": compose_sources(additional_data.get("get_source_ids_info",[] )),
-        "Target": [
-            {
-                "ID": str(uuid.uuid4()),
-                "IP": additional_data.get("get_destination_address_data", {}).get("local_destination_ip") or "0.0.0.0",
-                "Hostname": "Host"
-            }
-        ],
+        "Target": compose_targets(additional_data.get("get_destination_address_data") or []),
+        "Ref": [_build_offense_ref(runtime_config.get("qradar_host"), qradar_id)],
         "AltNames": [qradar_id],
         "PredID": [str(pred_id)] if pred_id else []
     }
@@ -578,10 +720,7 @@ def get_destination_address_data(offense_id):
         response.raise_for_status()
         data = response.json()
 
-        if data:
-            return data[0]
-        else:
-            return {}
+        return data or []
     except Exception as e:
         qpylib.log(f"Error fetching offenses: {e}", level='ERROR')
         raise
@@ -603,14 +742,33 @@ def combine_notes(notes: list[dict]) -> str:
 
 def compose_sources(sources: list[dict]) -> list[dict]:
     return [
-        {
+        _prune_none({
             "ID": str(uuid.uuid4()),
             "IP": src.get("source_ip"),
-            "Hostname": "Host",
-            "User": "User",
-            "Port": []
-        }
+            "Hostname": ((src.get("hostnames") or [{}])[0].get("name")) or None,
+            "User": ((src.get("users") or [{}])[0].get("username")) or None,
+            "Port": [src["source_port"]] if src.get("source_port") is not None else []
+        })
         for src in sources
+    ]
+
+def compose_targets(destinations: list[dict]) -> list[dict]:
+    if not destinations:
+        return [
+            _prune_none({
+                "ID": str(uuid.uuid4()),
+                "IP": "0.0.0.0",
+                "Hostname": None
+            })
+        ]
+
+    return [
+        _prune_none({
+            "ID": str(uuid.uuid4()),
+            "IP": dest.get("local_destination_ip") or "0.0.0.0",
+            "Hostname": ((dest.get("hostnames") or [{}])[0].get("name")) or None
+        })
+        for dest in destinations
     ]
 
 def get_ignored_qradar_statuses(cfg: dict) -> list[str]:

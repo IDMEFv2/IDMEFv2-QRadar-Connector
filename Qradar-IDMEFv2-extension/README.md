@@ -26,8 +26,27 @@ Once installed, the **IDMEFv2 Console** area will appear in the QRadar navigatio
 ## Features
 
 - Receives QRadar offenses and events and converts them to IDMEFv2 format.
+- Resolves QRadar offense categories to IDMEFv2 categories using low-level and high-level QRadar taxonomy APIs.
+- Persists category mappings in a local cache to reduce repeated QRadar API calls.
+- Includes a UI action to clear the category cache on demand.
+- Populates Source and Target fields with the hostnames and usernames reported by QRadar, and supports multiple destination targets per offense.
+- Adds a `Ref` link back to the originating QRadar offense on each generated alert.
 - Provides a web-based dashboard accessible from the QRadar UI.
 - Runs as a single-instance, multitenancy-safe application.
+
+## Category Mapping Flow
+
+For each offense category value:
+
+1. The app checks whether a mapping is already available in the local category cache.
+2. If missing, it calls QRadar low-level categories API to get the high-level category ID.
+3. It calls QRadar high-level categories API to get the high-level category name.
+4. It maps the high-level category to IDMEFv2 categories using the static mapping table.
+5. The result is saved in cache and reused in the next runs.
+
+The static mapping table is bundled in the connector package, while the runtime cache file is generated automatically.
+
+> **Note:** `OrganisationName` and `OrganisationId` are not emitted by this connector. They are expected to be enriched downstream by the gateway.
 
 ## Application Details
 

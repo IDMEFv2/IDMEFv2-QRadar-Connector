@@ -5,11 +5,11 @@
             "locale": {
                 "en-US": {
                     "extension.name": "QRadar-IDMEFv2-GW",
-                    "extension.long.description": "A gateway from Qradar to IDMEFv2. This app provides a console to manage IDMEFv2 events and facilitates the communication between the two systems."
+                    "extension.long.description": "A gateway from Qradar to IDMEFv2. This app provides a console to manage IDMEFv2 events, resolves QRadar categories into IDMEFv2 categories, and uses a local cache to reduce repeated QRadar taxonomy API calls."
                 }
             },
             "extension_name": "QRadar-IDMEFv2-GW",
-            "extension_long_description": "A gateway from Qradar to IDMEFv2. This app provides a console to manage IDMEFv2 events and facilitates the communication between the two systems.",
+            "extension_long_description": "A gateway from Qradar to IDMEFv2. This app provides a console to manage IDMEFv2 events, resolves QRadar categories into IDMEFv2 categories, and uses a local cache to reduce repeated QRadar taxonomy API calls.",
             "supported_language_set": [
                 "en-US"
             ],
@@ -17,7 +17,7 @@
             "version": "1.0.0",
             "authored_by": "Elmi SRL",
             "authored_by_email": "marco_compagno@elmisoftware.com",
-            "package_size": ""
+            "package_size": "34795"
         }
     }
 }

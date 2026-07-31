@@ -206,6 +206,23 @@ async function fetchLogs() {
   }
 }
 
+document.getElementById('clearCategoryCache').addEventListener('click', async () => {
+  try {
+    const res = await fetch('api/category-cache/clear', {
+      method: 'POST'
+    });
+
+    if (res.ok) {
+      logToConsole('Category cache cleared.');
+    } else {
+      const err = await res.json();
+      logToConsole(`Error clearing category cache: ${err.error || 'Unknown error'}`);
+    }
+  } catch (err) {
+    logToConsole(`Failed to clear category cache: ${err.message}`);
+  }
+});
+
 document.getElementById('clearConsole').addEventListener('click', async () => {
   try {
     const res = await fetch('api/polling/logs/clear', {

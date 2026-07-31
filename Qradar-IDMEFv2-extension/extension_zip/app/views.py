@@ -2,7 +2,7 @@ import os
 import json
 from flask import Blueprint, request, render_template, jsonify, current_app, send_from_directory
 from qpylib import qpylib, encdec
-from app.api import start_polling, stop_polling, polling_logs, clear_polling_logs, add_polling_log
+from app.api import start_polling, stop_polling, polling_logs, clear_polling_logs, add_polling_log, clear_category_cache
 
 viewsbp = Blueprint('viewsbp', __name__, url_prefix='/')
 
@@ -159,6 +159,15 @@ def get_config():
         }), 200
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+@viewsbp.route('/api/category-cache/clear', methods=['POST'])
+def api_clear_category_cache():
+    try:
+        clear_category_cache()
+        return jsonify({"status": "cleared"}), 200
+    except Exception as e:
+        qpylib.log(f"Error clearing category cache: {e}", level='ERROR')
+        return jsonify({"error": str(e)}), 500
 
 @viewsbp.route('/favicon.ico')
 def favicon():
