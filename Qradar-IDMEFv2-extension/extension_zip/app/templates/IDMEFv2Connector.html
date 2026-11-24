@@ -11,17 +11,34 @@
       <div class="body-element config-container">
         <details class="settings-collapsible" open>
         <summary class="settings-summary">Settings</summary>
+        <div class="settings-body">
         <form id="credentialsForm" class="config-form">
           <div class="config-scroll">
           <div style="display: flex; gap: 0.5rem;">
             <div class="field field-1/2">
               <label>Qradar Username:</label>
-              <input type="text" id="username" placeholder="Username" required>
+              <input type="text" id="username" placeholder="Username">
             </div>
             <div class="field field-1/2">
               <label>Qradar Password:</label>
-              <input type="password" id="password" placeholder="Password" required>
+              <input type="password" id="password" placeholder="Password">
             </div>
+          </div>
+          <div class="field">
+            <label>Qradar API Token (optional, replaces username and password):</label>
+            <input type="password" id="token" placeholder="SEC token">
+          </div>
+          <div class="field">
+            <label>
+              <input type="checkbox" id="clear_token">
+              Clear QRadar token
+            </label>
+          </div>
+          <div class="field">
+            <label>
+              <input type="checkbox" id="clear_qradar_credentials">
+              Clear QRadar credentials (username and password)
+            </label>
           </div>
           <div class="field">
             <label>Qradar IP address:</label>
@@ -70,6 +87,51 @@
           </div>
           <button type="submit">Save Credentials</button>
         </form>
+        <h4 class="settings-subtitle">Static Analyzer / Sensor values</h4>
+        <form id="staticValuesForm" class="config-form">
+          <div class="config-scroll">
+          <div class="field">
+            <label>
+              <input type="checkbox" id="use_static_analyzer_data">
+              Use static values (skip /api/system/servers and /api/config/deployment/hosts)
+            </label>
+          </div>
+          <div style="display: flex; gap: 0.5rem;">
+            <div class="field field-1/2">
+              <label>Analyzer Name:</label>
+              <input type="text" id="static_analyzer_name" placeholder="Analyzer name">
+            </div>
+            <div class="field field-1/2">
+              <label>Analyzer Hostname:</label>
+              <input type="text" id="static_analyzer_hostname" placeholder="Analyzer hostname">
+            </div>
+          </div>
+          <div class="field">
+            <label>Analyzer IP:</label>
+            <input type="text" id="static_analyzer_ip" placeholder="Analyzer IP">
+          </div>
+          <div style="display: flex; gap: 0.5rem;">
+            <div class="field field-1/2">
+              <label>Sensor Name:</label>
+              <input type="text" id="static_sensor_name" placeholder="Sensor name">
+            </div>
+            <div class="field field-1/2">
+              <label>Sensor Hostname:</label>
+              <input type="text" id="static_sensor_hostname" placeholder="Sensor hostname">
+            </div>
+          </div>
+          <div class="field">
+            <label>Sensor IP:</label>
+            <input type="text" id="static_sensor_ip" placeholder="Sensor IP">
+          </div>
+          <div class="field">
+            <label>QRadar version (used in Model):</label>
+            <input type="text" id="static_qradar_version" placeholder="e.g. 7.6.0.0">
+          </div>
+          </div>
+          <button type="submit">Save Static Values</button>
+        </form>
+        </div>
         </details>
         <div class="button-row">
           <div>
@@ -79,6 +141,7 @@
           <div>
             <button id="clearConsole">Clear Console</button>
             <button id="clearCategoryCache">Clear Category Cache</button>
+            <button id="clearAlertIdMap">Clear Alert History</button>
           </div>
         </div>
       </div>

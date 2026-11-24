@@ -31,6 +31,7 @@ Once installed, the **IDMEFv2 Console** area will appear in the QRadar navigatio
 - Includes a UI action to clear the category cache on demand.
 - Populates Source and Target fields with the hostnames and usernames reported by QRadar, and supports multiple destination targets per offense.
 - Adds a `Ref` link back to the originating QRadar offense on each generated alert.
+- Includes a UI action to clear the local offense-to-alert history mapping on demand.
 - Provides a web-based dashboard accessible from the QRadar UI.
 - Runs as a single-instance, multitenancy-safe application.
 

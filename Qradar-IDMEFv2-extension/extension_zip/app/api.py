@@ -27,7 +27,7 @@ with open(_category_mapping_path) as _f:
 with open(config_path) as f:
     config = json.load(f)
 
-SECRET_KEYS = {"password", "receiver_password"}
+SECRET_KEYS = {"password", "receiver_password", "token"}
 ENCDEC_MARKER = "__encdec__"
 ENCDEC_USER = "qradar_idmefv2_polling"
 ENC_PREFIX = "enc::"
@@ -49,6 +49,26 @@ def _as_bool(value, default=False):
 def _prune_none(d: dict) -> dict:
     return {k: v for k, v in d.items() if v is not None}
 
+def _omit_empty(fields: dict, required: tuple = ()) -> dict:
+    # Drops None/""/[]/{} so optional fields are omitted; 0 and False are kept.
+    return {
+        key: value for key, value in fields.items()
+        if key in required or value not in (None, "", [], {})
+    }
+
+def _qradar_token(cfg):
+    return str(cfg.get("token") or "").strip()
+
+def _qradar_auth(cfg):
+    # The SEC token, when set, replaces username/password.
+    if _qradar_token(cfg):
+        return None
+    return (cfg["username"], cfg["password"])
+
+def _qradar_headers(cfg, headers):
+    token = _qradar_token(cfg)
+    return {**headers, "SEC": token} if token else headers
+
 def _to_uuid(value) -> str:
     if value in (None, ""):
         return str(uuid.uuid4())
@@ -57,7 +77,10 @@ def _to_uuid(value) -> str:
 def _build_offense_ref(base_url, qradar_id: str) -> str:
     base_url = (base_url or "").rstrip("/")
     if base_url:
-        return f"{base_url}/api/siem/offenses/{qradar_id}"
+        return (
+            f"{base_url}/console/do/sem/offensesummary"
+            f"?appName=Sem&pageId=OffenseSummary&summaryId={qradar_id}"
+        )
     return f"urn:qradar:offense:{qradar_id}"
 
 def _resolve_verify_ssl(cfg, verify_key, url_key, default=True):
@@ -139,7 +162,7 @@ STATUS_ENUM = {
     "Open",
     "Closed",
     "FalsePositive",
-    "Reported"
+    "Obsolete"
 }
 STATUS_ENUM_LOOKUP = {value.casefold(): value for value in STATUS_ENUM}
 
@@ -161,6 +184,12 @@ def _save_alert_id_map(id_map: dict[str, str]) -> None:
     with open(tmp_path, 'w') as f:
         json.dump(id_map, f, indent=2)
     os.replace(tmp_path, id_map_path)
+
+
+def clear_alert_id_map() -> None:
+    with _id_map_lock:
+        if os.path.exists(id_map_path):
+            os.remove(id_map_path)
 
 # ---------------------------------------------------------------------------
 # Category cache helpers
@@ -202,7 +231,7 @@ def resolve_categories(low_level_names: list) -> list:
     runtime_config = load_runtime_config()
     verify_ssl = _resolve_verify_ssl(runtime_config, "verify_ssl_qradar", "qradar_host", True)
     headers = {"Version": "25.0", "Accept": "application/json"}
-    auth = (runtime_config["username"], runtime_config["password"])
+    auth = _qradar_auth(runtime_config)
     base_url = runtime_config["qradar_host"]
 
     with _category_cache_lock:
@@ -216,7 +245,7 @@ def resolve_categories(low_level_names: list) -> list:
                 # Step 1: low-level category name -> high_level_category_id
                 r1 = requests.get(
                     f"{base_url}/api/data_classification/low_level_categories",
-                    headers=headers,
+                    headers=_qradar_headers(runtime_config, headers),
                     params={"filter": f'name="{name}"'},
                     auth=auth,
                     verify=verify_ssl,
@@ -236,7 +265,7 @@ def resolve_categories(low_level_names: list) -> list:
                 # Step 2: high_level_category_id -> high-level name
                 r2 = requests.get(
                     f"{base_url}/api/data_classification/high_level_categories",
-                    headers=headers,
+                    headers=_qradar_headers(runtime_config, headers),
                     params={"filter": f'id="{high_level_id}"'},
                     auth=auth,
                     verify=verify_ssl,
@@ -285,6 +314,46 @@ def normalize_status(status_value: str) -> list:
         raise ValueError(f"Invalid status '{status_value}'. Allowed values: {sorted(STATUS_ENUM)}")
     return [normalized]
 
+def _platform_identity(cfg, additional_data):
+    # Analyzer/Sensor identity: static config values, or QRadar server/host info.
+    if _use_static_platform_data(cfg):
+        def static_value(key):
+            return str(cfg.get(key) or "").strip()
+
+        entities = {}
+        for role in ("analyzer", "sensor"):
+            name = static_value(f"static_{role}_name")
+            hostname = static_value(f"static_{role}_hostname")
+            ip = static_value(f"static_{role}_ip")
+            entities[role] = {
+                "ID": _to_uuid(f"static-{role}:{hostname or name or ip}"),
+                "IP": ip,
+                "Name": name,
+                "Hostname": hostname
+            }
+        version = static_value("static_qradar_version")
+    else:
+        server = additional_data.get("get_server_info") or {}
+        host = additional_data.get("get_host_info") or {}
+        entities = {
+            "analyzer": {
+                "ID": _to_uuid(server.get("server_id")),
+                "IP": server.get("private_ip") or server.get("public_ip"),
+                "Name": server.get("hostname"),
+                "Hostname": server.get("hostname")
+            },
+            "sensor": {
+                "ID": _to_uuid(host.get("id")),
+                "IP": host.get("private_ip") or host.get("public_ip"),
+                "Name": host.get("hostname"),
+                "Hostname": host.get("hostname")
+            }
+        }
+        version = host.get("version")
+
+    entities["model"] = f"IBM Qradar {version}" if version else "IBM Qradar"
+    return entities
+
 def map_qradar_to_idmefv2(offense, additional_data, pred_id=None):
 
     credibility = offense.get("credibility", 5)
@@ -302,12 +371,11 @@ def map_qradar_to_idmefv2(offense, additional_data, pred_id=None):
     # They will be enriched by the gateway when available.
     organisation_id_placeholder = "IT12345678901"
 
-    analyzer = _prune_none({
-        "ID": _to_uuid(additional_data.get("get_server_info", {}).get("server_id")),
-        "IP": additional_data.get("get_server_info", {}).get("private_ip") or additional_data.get("get_server_info", {}).get("public_ip"),
-        "Name": additional_data.get("get_server_info", {}).get("hostname"),
-        "Hostname": additional_data.get("get_server_info", {}).get("hostname"),
-        "Model": f'IBM Qradar {additional_data.get("get_host_info", {}).get("version")}',
+    platform = _platform_identity(runtime_config, additional_data)
+
+    analyzer = _omit_empty({
+        **platform["analyzer"],
+        "Model": platform["model"],
         "Category": [
             "SIEM.LOG"
         ],
@@ -328,19 +396,17 @@ def map_qradar_to_idmefv2(offense, additional_data, pred_id=None):
         "UnLocation": "LT VIL"
     })
 
-    sensor_entry = _prune_none({
-        "ID": _to_uuid(additional_data.get("get_host_info", {}).get("id")),
-        "IP": additional_data.get("get_host_info", {}).get("private_ip") or additional_data.get("get_host_info", {}).get("public_ip"),
-        "Name": additional_data.get("get_host_info", {}).get("hostname"),
-        "Hostname": additional_data.get("get_host_info", {}).get("hostname"),
-        "Model": f'IBM Qradar {additional_data.get("get_host_info", {}).get("version")}',
+    sensor_entry = _omit_empty({
+        **platform["sensor"],
+        "Model": platform["model"],
         "UnLocation": "LT VIL"
     })
 
-    idmef_alert = {
-        "Version": "2.D.V08",
+    idmef_alert = _omit_empty({
+        "Version": "2.D.V09",
         "ID": idmef_id,
         "Type": ["Cyber"],
+        "Cause": "Malicious",
         # "OrganisationName": "<set-by-gateway>",
         # "OrganisationId": organisation_id_placeholder,
         "Description": offense.get("description", "No description provided"),
@@ -360,7 +426,7 @@ def map_qradar_to_idmefv2(offense, additional_data, pred_id=None):
         "Ref": [_build_offense_ref(runtime_config.get("qradar_host"), qradar_id)],
         "AltNames": [qradar_id],
         "PredID": [str(pred_id)] if pred_id else []
-    }
+    }, required=("Analyzer", "Version", "ID", "CreateTime"))
     return idmef_alert
 
 def fetch_offenses_raw(filter_expression=None):
@@ -379,8 +445,8 @@ def fetch_offenses_raw(filter_expression=None):
     if filter_expression:
         params["filter"] = filter_expression
     resp = requests.get(
-        url, headers=headers, params=params,
-        auth=(runtime_config["username"], runtime_config["password"]),
+        url, headers=_qradar_headers(runtime_config, headers), params=params,
+        auth=_qradar_auth(runtime_config),
         verify=verify_ssl_qradar,
         timeout=REQUEST_TIMEOUT_SECONDS
     )
@@ -433,7 +499,7 @@ def polling_worker():
                 add_polling_log("No new/updated offenses after cursor.")
         except requests.exceptions.HTTPError as http_err:
             if http_err.response is not None and http_err.response.status_code in [401, 403]:
-                stop_polling("Auth error (401/403)")
+                stop_polling(f"Auth error ({http_err.response.status_code}) on {http_err.response.url}")
                 break
             add_polling_log(f"HTTP error during polling: {http_err}")
         except Exception as e:
@@ -454,10 +520,11 @@ def start_polling():
 
     required_fields = {
         "qradar_host": "QRadar IP address",
-        "username": "QRadar Username",
-        "password": "QRadar Password",
         "concerto_ip": "Receiver IP address"
     }
+    if not _qradar_token(current_config):
+        required_fields["username"] = "QRadar Username"
+        required_fields["password"] = "QRadar Password"
     missing_fields = [label for key, label in required_fields.items()
                       if not str(current_config.get(key, "")).strip()]
     if missing_fields:
@@ -566,11 +633,16 @@ def send_to_external_system(alert):
         add_polling_log(f"Exception sending alert: {str(e)}")
         return False
 
+def _use_static_platform_data(cfg):
+    return _as_bool(cfg.get("use_static_analyzer_data"), False)
+
 def complete_data(offense):
+    # Static mode skips the two admin-only endpoints (server and host info).
+    static_mode = _use_static_platform_data(load_runtime_config())
     results = {
         "get_offense_notes": get_offense_notes(offense.get("id")),
-        "get_server_info": get_server_info(),
-        "get_host_info": get_host_info(),
+        "get_server_info": {} if static_mode else get_server_info(),
+        "get_host_info": {} if static_mode else get_host_info(),
         "get_source_ids_info": get_source_ids_info(offense.get("source_address_ids")),
         "get_destination_address_data": get_destination_address_data(offense.get("id")),
     }
@@ -589,8 +661,8 @@ def get_offense_notes(offense_id):
     try:
         response = requests.get(
             url,
-            headers=headers,
-            auth=(runtime_config["username"], runtime_config["password"]),
+            headers=_qradar_headers(runtime_config, headers),
+            auth=_qradar_auth(runtime_config),
             verify=verify_ssl_qradar,
             timeout=REQUEST_TIMEOUT_SECONDS
         )
@@ -615,8 +687,8 @@ def get_server_info():
     try:
         response = requests.get(
             url,
-            headers=headers,
-            auth=(runtime_config["username"], runtime_config["password"]),
+            headers=_qradar_headers(runtime_config, headers),
+            auth=_qradar_auth(runtime_config),
             verify=verify_ssl_qradar,
             timeout=REQUEST_TIMEOUT_SECONDS
         )
@@ -644,8 +716,8 @@ def get_host_info():
     try:
         response = requests.get(
             url,
-            headers=headers,
-            auth=(runtime_config["username"], runtime_config["password"]),
+            headers=_qradar_headers(runtime_config, headers),
+            auth=_qradar_auth(runtime_config),
             verify=verify_ssl_qradar,
             timeout=REQUEST_TIMEOUT_SECONDS
         )
@@ -678,8 +750,8 @@ def get_source_ids_info(ids):
         try:
             response = requests.get(
                 url,
-                headers=headers,
-                auth=(runtime_config["username"], runtime_config["password"]),
+                headers=_qradar_headers(runtime_config, headers),
+                auth=_qradar_auth(runtime_config),
                 verify=verify_ssl_qradar,
                 timeout=REQUEST_TIMEOUT_SECONDS
             )
@@ -711,9 +783,9 @@ def get_destination_address_data(offense_id):
     try:
         response = requests.get(
             url,
-            headers=headers,
+            headers=_qradar_headers(runtime_config, headers),
             params=params,
-            auth=(runtime_config["username"], runtime_config["password"]),
+            auth=_qradar_auth(runtime_config),
             verify=verify_ssl_qradar,
             timeout=REQUEST_TIMEOUT_SECONDS
         )
@@ -742,33 +814,25 @@ def combine_notes(notes: list[dict]) -> str:
 
 def compose_sources(sources: list[dict]) -> list[dict]:
     return [
-        _prune_none({
+        _omit_empty({
             "ID": str(uuid.uuid4()),
             "IP": src.get("source_ip"),
             "Hostname": ((src.get("hostnames") or [{}])[0].get("name")) or None,
             "User": ((src.get("users") or [{}])[0].get("username")) or None,
             "Port": [src["source_port"]] if src.get("source_port") is not None else []
-        })
+        }, required=("ID",))
         for src in sources
     ]
 
 def compose_targets(destinations: list[dict]) -> list[dict]:
-    if not destinations:
-        return [
-            _prune_none({
-                "ID": str(uuid.uuid4()),
-                "IP": "0.0.0.0",
-                "Hostname": None
-            })
-        ]
-
     return [
-        _prune_none({
+        _omit_empty({
             "ID": str(uuid.uuid4()),
-            "IP": dest.get("local_destination_ip") or "0.0.0.0",
+            "IP": dest.get("local_destination_ip"),
             "Hostname": ((dest.get("hostnames") or [{}])[0].get("name")) or None
-        })
+        }, required=("ID",))
         for dest in destinations
+        if dest.get("local_destination_ip")
     ]
 
 def get_ignored_qradar_statuses(cfg: dict) -> list[str]:

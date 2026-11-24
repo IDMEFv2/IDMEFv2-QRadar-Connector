@@ -137,6 +137,23 @@ button:disabled {
     transform: rotate(90deg);
   }
 
+  .settings-body {
+    overflow-y: auto;
+    max-height: 45vh;
+    padding-right: 0.4rem;
+  }
+
+  .settings-body .config-scroll {
+    overflow: visible;
+    max-height: none;
+  }
+
+  .settings-subtitle {
+    margin: 1rem 0 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #ccc;
+  }
+
   .config-form {
     display: flex;
     flex-direction: column;

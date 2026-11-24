@@ -27,11 +27,17 @@ async function syncPollingState() {
   return active;
 }
 
-function setupWriteOnlyPasswordField(fieldId, hasValue, defaultPlaceholder) {
+const STATIC_FIELD_IDS = [
+  'static_analyzer_name', 'static_analyzer_hostname', 'static_analyzer_ip',
+  'static_sensor_name', 'static_sensor_hostname', 'static_sensor_ip',
+  'static_qradar_version'
+];
+
+function setupWriteOnlyPasswordField(fieldId, hasValue, defaultPlaceholder, setPlaceholder = '(password already set)') {
   const el = document.getElementById(fieldId);
   el.value = '';
   if (hasValue) {
-    el.placeholder = '(password already set)';
+    el.placeholder = setPlaceholder;
     el.required = false;
   } else {
     el.placeholder = defaultPlaceholder;
@@ -58,9 +64,16 @@ window.addEventListener('load', async () => {
       document.getElementById('verify_ssl_qradar').checked = !!configData.verify_ssl_qradar;
       document.getElementById('verify_ssl_receiver').checked = !!configData.verify_ssl_receiver;
       document.getElementById('clear_receiver_credentials').checked = false;
+      document.getElementById('clear_token').checked = false;
+      document.getElementById('clear_qradar_credentials').checked = false;
+      document.getElementById('use_static_analyzer_data').checked = !!configData.use_static_analyzer_data;
+      STATIC_FIELD_IDS.forEach(id => {
+        document.getElementById(id).value = configData[id] || '';
+      });
 
       setupWriteOnlyPasswordField('password', configData.has_password, 'Password');
       setupWriteOnlyPasswordField('receiver_password', configData.has_receiver_password, 'Receiver password');
+      setupWriteOnlyPasswordField('token', configData.has_token, 'SEC token', '(token already set)');
     }
   } catch (e) {
     logToConsole('Error fetching polling status: ' + e.message);
@@ -92,6 +105,9 @@ document.getElementById('credentialsForm').addEventListener('submit', async e =>
   const verifySslQradar = document.getElementById('verify_ssl_qradar').checked;
   const verifySslReceiver = document.getElementById('verify_ssl_receiver').checked;
   const clearReceiverCredentials = document.getElementById('clear_receiver_credentials').checked;
+  const token = document.getElementById('token').value;
+  const clearToken = document.getElementById('clear_token').checked;
+  const clearQradarCredentials = document.getElementById('clear_qradar_credentials').checked;
 
   try {
     const payload = {
@@ -104,7 +120,9 @@ document.getElementById('credentialsForm').addEventListener('submit', async e =>
       receiver_username: receiverUsername,
       verify_ssl_qradar: verifySslQradar,
       verify_ssl_receiver: verifySslReceiver,
-      clear_receiver_credentials: clearReceiverCredentials
+      clear_receiver_credentials: clearReceiverCredentials,
+      clear_token: clearToken,
+      clear_qradar_credentials: clearQradarCredentials
     };
 
     if (password.trim()) {
@@ -112,6 +130,9 @@ document.getElementById('credentialsForm').addEventListener('submit', async e =>
     }
     if (receiverPassword.trim()) {
       payload.receiver_password = receiverPassword;
+    }
+    if (token.trim()) {
+      payload.token = token;
     }
 
     const res = await fetch('api/config/update', {
@@ -131,8 +152,14 @@ document.getElementById('credentialsForm').addEventListener('submit', async e =>
 
       setupWriteOnlyPasswordField('password', result.has_password, 'Password');
       setupWriteOnlyPasswordField('receiver_password', result.has_receiver_password, 'Receiver password');
+      setupWriteOnlyPasswordField('token', result.has_token, 'SEC token', '(token already set)');
 
       document.getElementById('clear_receiver_credentials').checked = false;
+      document.getElementById('clear_token').checked = false;
+      document.getElementById('clear_qradar_credentials').checked = false;
+      if (result.cleared_qradar_credentials) {
+        document.getElementById('username').value = '';
+      }
 
       logToConsole(`Saved credentials and Receiver IP: ${username}/****** @ ${receiver_ip}`);
     } else {
@@ -141,6 +168,33 @@ document.getElementById('credentialsForm').addEventListener('submit', async e =>
     }
   } catch (err) {
     logToConsole(`Failed to update config: ${err.message}`);
+  }
+});
+
+document.getElementById('staticValuesForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const payload = {
+    use_static_analyzer_data: document.getElementById('use_static_analyzer_data').checked
+  };
+  STATIC_FIELD_IDS.forEach(id => {
+    payload[id] = document.getElementById(id).value.trim();
+  });
+
+  try {
+    const res = await fetch('api/config/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      logToConsole(`Saved static Analyzer/Sensor values (static mode ${payload.use_static_analyzer_data ? 'ON' : 'OFF'}).`);
+    } else {
+      const err = await res.json();
+      logToConsole(`Error saving static values: ${err.error || 'Unknown error'}`);
+    }
+  } catch (err) {
+    logToConsole(`Failed to save static values: ${err.message}`);
   }
 });
 
@@ -207,6 +261,9 @@ async function fetchLogs() {
 }
 
 document.getElementById('clearCategoryCache').addEventListener('click', async () => {
+  if (!confirm('Clear category cache? It will be rebuilt automatically from QRadar on next use.')) {
+    return;
+  }
   try {
     const res = await fetch('api/category-cache/clear', {
       method: 'POST'
@@ -220,6 +277,26 @@ document.getElementById('clearCategoryCache').addEventListener('click', async ()
     }
   } catch (err) {
     logToConsole(`Failed to clear category cache: ${err.message}`);
+  }
+});
+
+document.getElementById('clearAlertIdMap').addEventListener('click', async () => {
+  if (!confirm('Clear alert history? The next alert for each offense ID will be treated as new.')) {
+    return;
+  }
+  try {
+    const res = await fetch('api/alert-id-map/clear', {
+      method: 'POST'
+    });
+
+    if (res.ok) {
+      logToConsole('Alert history cleared. Next alert for each offense ID will be treated as new.');
+    } else {
+      const err = await res.json();
+      logToConsole(`Error clearing alert history: ${err.error || 'Unknown error'}`);
+    }
+  } catch (err) {
+    logToConsole(`Failed to clear alert history: ${err.message}`);
   }
 });
 

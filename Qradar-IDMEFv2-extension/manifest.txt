@@ -17,7 +17,7 @@
             "version": "1.0.0",
             "authored_by": "Elmi SRL",
             "authored_by_email": "marco_compagno@elmisoftware.com",
-            "package_size": "34795"
+            "package_size": "37123"
         }
     }
 }
